@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+<title>Attendance Records</title>
+
+<style>
+
+body{
+    font-family:Arial;
+    background:#f4f6f9;
+    text-align:center;
+}
+
+h1{
+    color:#2c3e50;
+}
+
+table{
+    margin:auto;
+    border-collapse:collapse;
+    width:70%;
+}
+
+th,td{
+    padding:12px;
+    border:1px solid black;
+}
+
+th{
+    background:#3498db;
+    color:white;
+}
+
+tr:nth-child(even){
+    background:#f2f2f2;
+}
+
+.btn{
+    text-decoration:none;
+    background:#3498db;
+    color:white;
+    padding:10px 20px;
+    border-radius:5px;
+}
+
+</style>
+
+</head>
+
+<body>
+
+<h1>Attendance Records</h1>
+
+<table>
+
+{% for row in records %}
+<tr>
+
+{% for item in row %}
+<td>{{ item }}</td>
+{% endfor %}
+
+</tr>
+{% endfor %}
+
+</table>
+
+<br><br>
+
+<a href="/" class="btn">
+Back to Dashboard
+</a>
+
+</body>
+
+</html>
