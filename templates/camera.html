@@ -2,105 +2,560 @@
 <html>
 
 <head>
+
     <title>Live AI Camera</title>
 
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
     <style>
+
         body {
+
             margin: 0;
-            font-family: Arial;
+
+            font-family: Arial, sans-serif;
+
             background: #0f172a;
+
             color: white;
+
             text-align: center;
         }
 
+
         /* TOP BAR */
+
         .header {
+
             background: #1e293b;
+
             padding: 15px;
+
             font-size: 20px;
+
             font-weight: bold;
         }
 
+
         /* STATUS */
+
         .status {
+
             margin-top: 10px;
+
             font-size: 14px;
+
             color: #22c55e;
         }
 
-        /* CAMERA BOX */
+
+        /* CAMERA */
+
         .camera-wrapper {
+
             margin-top: 20px;
+
             display: flex;
+
             justify-content: center;
+
+            padding: 0 10px;
         }
+
 
         .camera-box {
+
             border: 3px solid #22c55e;
+
             border-radius: 12px;
+
             padding: 5px;
+
             box-shadow: 0 0 20px #22c55e;
+
+            background: black;
+
+            max-width: 900px;
+
+            width: 90%;
         }
 
-        img {
-            width: 850px;
+
+        /* USER CAMERA */
+
+        #video {
+
+            width: 100%;
+
+            max-width: 850px;
+
             border-radius: 10px;
+
+            display: block;
         }
 
-        /* BACK BUTTON */
-        .btn {
-            display: inline-block;
-            margin-top: 25px;
-            padding: 12px 18px;
-            background: #22c55e;
-            color: black;
-            text-decoration: none;
-            border-radius: 6px;
-            font-weight: bold;
+
+        /* HIDDEN CANVAS */
+
+        #canvas {
+
+            display: none;
         }
+
+
+        /* STATUS MESSAGE */
+
+        #message {
+
+            margin-top: 15px;
+
+            color: #facc15;
+
+            font-size: 15px;
+        }
+
+
+        /* BUTTON */
+
+        .btn {
+
+            display: inline-block;
+
+            margin-top: 25px;
+
+            padding: 12px 18px;
+
+            background: #22c55e;
+
+            color: black;
+
+            text-decoration: none;
+
+            border-radius: 6px;
+
+            font-weight: bold;
+
+            border: none;
+
+            cursor: pointer;
+        }
+
 
         .btn:hover {
+
             background: #16a34a;
         }
 
+
         /* LIVE DOT */
+
         .dot {
+
             height: 10px;
+
             width: 10px;
+
             background-color: #22c55e;
+
             border-radius: 50%;
+
             display: inline-block;
+
             animation: blink 1s infinite;
+
             margin-right: 5px;
         }
 
+
         @keyframes blink {
-            50% { opacity: 0; }
+
+            50% {
+
+                opacity: 0;
+
+            }
+
         }
+
+
+        /* MOBILE */
+
+        @media (max-width: 600px) {
+
+            .header {
+
+                font-size: 17px;
+
+            }
+
+            .camera-box {
+
+                width: 95%;
+
+            }
+
+        }
+
     </style>
+
 </head>
+
 
 <body>
 
+
+    <!-- HEADER -->
+
     <div class="header">
+
         🎥 Smart Attendance AI Camera
+
     </div>
 
+
+    <!-- STATUS -->
+
     <div class="status">
+
         <span class="dot"></span>
+
         LIVE FACE RECOGNITION ACTIVE
+
     </div>
+
+
+    <!-- MESSAGE -->
+
+    <div id="message">
+
+        Starting camera...
+
+    </div>
+
+
+    <!-- CAMERA -->
 
     <div class="camera-wrapper">
 
         <div class="camera-box">
-            <!-- LIVE STREAM -->
-            <img src="{{ url_for('video') }}" alt="Live Camera Feed">
+
+            <!-- Browser camera -->
+
+            <video
+                id="video"
+                autoplay
+                playsinline>
+            </video>
+
+
+            <!-- Hidden canvas -->
+
+            <canvas id="canvas"></canvas>
+
         </div>
 
     </div>
 
-    <a href="/dashboard" class="btn">⬅ Back to Dashboard</a>
+
+    <!-- BACK BUTTON -->
+
+    <a
+        href="{{ url_for('dashboard') }}"
+        class="btn">
+
+        ⬅ Back to Dashboard
+
+    </a>
+
+
+    <script>
+
+
+        const video =
+            document.getElementById("video");
+
+
+        const canvas =
+            document.getElementById("canvas");
+
+
+        const message =
+            document.getElementById("message");
+
+
+        let processing = false;
+
+
+        // =====================================================
+        // START USER CAMERA
+        // =====================================================
+
+        async function startCamera() {
+
+            try {
+
+                const stream =
+                    await navigator.mediaDevices.getUserMedia({
+
+                        video: {
+
+                            facingMode: "user",
+
+                            width: {
+                                ideal: 850
+                            },
+
+                            height: {
+                                ideal: 480
+                            }
+
+                        },
+
+                        audio: false
+
+                    });
+
+
+                video.srcObject = stream;
+
+
+                message.innerText =
+                    "Camera connected — Face recognition running";
+
+
+                message.style.color =
+                    "#22c55e";
+
+
+                // Wait until camera has dimensions
+
+                video.onloadedmetadata = function() {
+
+                    setInterval(
+                        sendFrame,
+                        700
+                    );
+
+                };
+
+
+            }
+
+            catch (error) {
+
+                console.error(
+                    "Camera error:",
+                    error
+                );
+
+
+                message.innerText =
+                    "❌ Camera access denied or unavailable. Please allow camera permission.";
+
+
+                message.style.color =
+                    "#ef4444";
+
+            }
+
+        }
+
+
+        // =====================================================
+        // SEND CAMERA FRAME TO FLASK
+        // =====================================================
+
+        async function sendFrame() {
+
+
+            if (
+                processing ||
+                video.readyState < 2 ||
+                video.videoWidth === 0
+            ) {
+
+                return;
+
+            }
+
+
+            processing = true;
+
+
+            try {
+
+
+                // Set canvas size
+
+                canvas.width =
+                    video.videoWidth;
+
+                canvas.height =
+                    video.videoHeight;
+
+
+                // Draw current camera frame
+
+                const context =
+                    canvas.getContext(
+                        "2d"
+                    );
+
+
+                context.drawImage(
+
+                    video,
+
+                    0,
+
+                    0,
+
+                    canvas.width,
+
+                    canvas.height
+
+                );
+
+
+                // Convert frame to JPEG
+
+                const blob =
+                    await new Promise(
+                        resolve =>
+
+                            canvas.toBlob(
+
+                                resolve,
+
+                                "image/jpeg",
+
+                                0.75
+
+                            )
+                    );
+
+
+                if (!blob) {
+
+                    return;
+
+                }
+
+
+                // Create form
+
+                const formData =
+                    new FormData();
+
+
+                formData.append(
+
+                    "frame",
+
+                    blob,
+
+                    "frame.jpg"
+
+                );
+
+
+                // Send to Flask
+
+                const response =
+                    await fetch(
+
+                        "{{ url_for('process_camera_frame') }}",
+
+                        {
+
+                            method: "POST",
+
+                            body: formData
+
+                        }
+
+                    );
+
+
+                if (!response.ok) {
+
+                    console.error(
+                        "Server error:",
+                        response.status
+                    );
+
+                    return;
+
+                }
+
+
+                /*
+                 * Receive processed image.
+                 *
+                 * We don't replace the live video because
+                 * the video itself should remain smooth.
+                 *
+                 * Face recognition and attendance processing
+                 * happen on the server.
+                 */
+
+
+            }
+
+            catch (error) {
+
+                console.error(
+
+                    "Frame processing error:",
+
+                    error
+
+                );
+
+            }
+
+            finally {
+
+                processing = false;
+
+            }
+
+        }
+
+
+        // =====================================================
+        // START
+        // =====================================================
+
+        startCamera();
+
+
+        // =====================================================
+        // STOP CAMERA WHEN LEAVING PAGE
+        // =====================================================
+
+        window.addEventListener(
+            "beforeunload",
+            function() {
+
+                if (video.srcObject) {
+
+                    video.srcObject
+                        .getTracks()
+                        .forEach(
+                            track =>
+                                track.stop()
+                        );
+
+                }
+
+            }
+        );
+
+
+    </script>
+
 
 </body>
 

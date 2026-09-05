@@ -1,86 +1,159 @@
 import cv2
 import sqlite3
+import os
 from datetime import datetime
 
-# Load OpenCV face detector
+
+# ---------------- LOAD FACE DETECTOR ----------------
+
 faceCascade = cv2.CascadeClassifier(
     "haarcascade/haarcascade_frontalface_default.xml"
 )
 
-# Load trained model
-recognizer = cv2.face.LBPHFaceRecognizer_create()
-recognizer.read("trainer/trainer.yml")
+if faceCascade.empty():
+    print("WARNING: Haar Cascade file could not be loaded.")
 
-cam = cv2.VideoCapture(0)
+
+# ---------------- LOAD TRAINED MODEL ----------------
+
+recognizer = cv2.face.LBPHFaceRecognizer_create()
+
+recognizer.read(
+    "trainer/trainer.yml"
+)
+
+
+# ---------------- ATTENDANCE SESSION ----------------
 
 attendance_marked = set()
 
 
-# ---------------- GET NAME FROM DATABASE ----------------
+# ---------------- GET STUDENT NAME ----------------
+
 def get_student_name(student_id):
+
     conn = sqlite3.connect("attendance.db")
     cursor = conn.cursor()
 
-    cursor.execute("SELECT name FROM students WHERE id = ?", (student_id,))
+    cursor.execute(
+        "SELECT name FROM students WHERE id = ?",
+        (student_id,)
+    )
+
     result = cursor.fetchone()
 
     conn.close()
 
     if result:
         return result[0]
-    else:
-        return "Unknown"
+
+    return "Unknown"
 
 
-# ---------------- GENERATE VIDEO FRAMES ----------------
-def generate_frames():
+# ---------------- PROCESS CAMERA FRAME ----------------
+
+def process_frame(frame):
 
     global attendance_marked
 
-    while True:
+    # Convert image to grayscale
+    gray = cv2.cvtColor(
+        frame,
+        cv2.COLOR_BGR2GRAY
+    )
 
-        success, frame = cam.read()
-        if not success:
-            break
+    # Detect faces
+    faces = faceCascade.detectMultiScale(
+        gray,
+        scaleFactor=1.2,
+        minNeighbors=5,
+        minSize=(60, 60)
+    )
 
-        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+    # Process every detected face
+    for (x, y, w, h) in faces:
 
-        faces = faceCascade.detectMultiScale(
-            gray,
-            scaleFactor=1.2,
-            minNeighbors=5
-        )
+        try:
 
-        for (x, y, w, h) in faces:
+            student_id, confidence = recognizer.predict(
+                gray[y:y + h, x:x + w]
+            )
 
-            id, confidence = recognizer.predict(gray[y:y+h, x:x+w])
+        except Exception as e:
 
-            if confidence < 70:
+            print(
+                "Face recognition error:",
+                e
+            )
 
-                name = get_student_name(id)
+            continue
 
-                # Draw rectangle
-                cv2.rectangle(frame, (x, y), (x+w, y+h), (0, 255, 0), 2)
 
-                cv2.putText(frame, name, (x, y-10),
-                            cv2.FONT_HERSHEY_SIMPLEX,
-                            0.8, (0, 255, 0), 2)
+        # ---------------- RECOGNIZED FACE ----------------
 
-                # Mark attendance only once per session
-                if id not in attendance_marked:
+        if confidence < 70:
 
-                    now = datetime.now()
+            name = get_student_name(
+                student_id
+            )
 
-                    with open("attendance/attendance.csv", "a") as f:
-                        f.write(f"{name},{now.strftime('%d-%m-%Y')},{now.strftime('%H:%M:%S')}\n")
+            # Draw rectangle
+            cv2.rectangle(
+                frame,
+                (x, y),
+                (x + w, y + h),
+                (0, 255, 0),
+                2
+            )
 
-                    attendance_marked.add(id)
+            # Display name
+            cv2.putText(
+                frame,
+                name,
+                (x, y - 10),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.8,
+                (0, 255, 0),
+                2
+            )
 
-                    print(f"Attendance marked for {name}")
 
-        # Encode frame
-        ret, buffer = cv2.imencode('.jpg', frame)
-        frame = buffer.tobytes()
+            # ---------------- MARK ATTENDANCE ----------------
 
-        yield (b'--frame\r\n'
-               b'Content-Type: image/jpeg\r\n\r\n' + frame + b'\r\n')
+            if student_id not in attendance_marked:
+
+                now = datetime.now()
+
+                # Make attendance directory
+                os.makedirs(
+                    "attendance",
+                    exist_ok=True
+                )
+
+                attendance_file = (
+                    "attendance/attendance.csv"
+                )
+
+                # Add attendance record
+                with open(
+                    attendance_file,
+                    "a"
+                ) as f:
+
+                    f.write(
+                        f"{name},"
+                        f"{now.strftime('%d-%m-%Y')},"
+                        f"{now.strftime('%H:%M:%S')}\n"
+                    )
+
+                attendance_marked.add(
+                    student_id
+                )
+
+                print(
+                    f"Attendance marked for {name}"
+                )
+
+
+    # Return processed image
+    return frame
