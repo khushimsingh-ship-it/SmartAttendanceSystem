@@ -21,8 +21,63 @@ from camera import process_frame
 # ---------------- FLASK APP ----------------
 
 app = Flask(__name__)
-
 app.secret_key = "smart_attendance_secret"
+
+
+# ============================================================
+# DATABASE INITIALIZATION
+# ============================================================
+def init_database():
+
+    conn = sqlite3.connect("attendance.db")
+    cursor = conn.cursor()
+
+    # Admin table
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS admin (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT NOT NULL UNIQUE,
+            password TEXT NOT NULL
+        )
+    """)
+
+    # Students table
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS students (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            roll_no TEXT,
+            department TEXT
+        )
+    """)
+
+    # Create default admin if no admin exists
+    cursor.execute("SELECT COUNT(*) FROM admin")
+    admin_count = cursor.fetchone()[0]
+
+    if admin_count == 0:
+        cursor.execute("""
+            INSERT INTO admin (username, password)
+            VALUES (?, ?)
+        """, ("admin", "admin123"))
+
+    conn.commit()
+    conn.close()
+
+    # Attendance folder
+    import os
+    os.makedirs("attendance", exist_ok=True)
+
+    # Attendance CSV
+    attendance_file = "attendance/attendance.csv"
+
+    if not os.path.exists(attendance_file):
+        with open(attendance_file, "w") as file:
+            file.write("Name,Date,Time\n")
+
+
+# Initialize database when application starts
+init_database()
 
 
 # ============================================================
